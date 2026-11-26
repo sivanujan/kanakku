@@ -22,6 +22,8 @@ export type CreditKind =
   | "bill_payment"
   | "other";
 
+export type NecessityType = "need" | "want" | "investment";
+
 export type AccountType =
   | "cash"
   | "wallet"
@@ -112,6 +114,10 @@ export interface TransactionRow {
   account_id: string;
   txn_date: string;
   note: string | null;
+  reason: string | null;
+  necessity: NecessityType | null;
+  purpose: string | null;
+  receipt_path: string | null;
   payment_method: PaymentMethod;
   created_at: string;
 }

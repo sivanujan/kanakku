@@ -217,12 +217,12 @@ export function AccountsClient({ accounts }: { accounts: AccountBalanceRow[] }) 
       </Card>
 
       {/* Wallet / Bank Cards: Horizontal Swipe Carousel on Mobile, Grid on Desktop */}
-      <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory pb-2 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible md:pb-0">
+      <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2 md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible md:pb-0">
         {displayed.map((acc) => (
           <Link
             key={acc.account_id}
             href={`/accounts/${acc.account_id}`}
-            className="min-w-[82%] sm:min-w-[300px] snap-start md:min-w-0 block group"
+            className="w-[78%] max-w-[320px] shrink-0 snap-start md:w-auto md:max-w-none block group min-w-0"
           >
             <div
               className="relative h-44 rounded-2xl p-5 text-white shadow-md transition-transform duration-200 group-hover:-translate-y-0.5 flex flex-col justify-between overflow-hidden"

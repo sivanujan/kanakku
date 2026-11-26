@@ -31,6 +31,9 @@ export interface MonthlyTrendPoint {
   expense: number;
   cashSpend: number;
   bankSpend: number;
+  need: number;
+  want: number;
+  investment: number;
 }
 
 interface ReportsClientProps {
@@ -42,8 +45,11 @@ interface ReportsClientProps {
   totalRepaid: number;
   byCategory: BreakdownItem[];
   byAccount: BreakdownItem[];
+  byPurpose: BreakdownItem[];
+  topReasons: BreakdownItem[];
   byMethod: BreakdownItem[];
   monthlyTrend: MonthlyTrendPoint[];
+  necessityTrend6m: MonthlyTrendPoint[];
 }
 
 export function ReportsClient({
@@ -55,8 +61,11 @@ export function ReportsClient({
   totalRepaid,
   byCategory,
   byAccount,
+  byPurpose,
+  topReasons,
   byMethod,
   monthlyTrend,
+  necessityTrend6m,
 }: ReportsClientProps) {
   const router = useRouter();
   const [from, setFrom] = useState(fromDate);
@@ -335,6 +344,117 @@ export function ReportsClient({
                   className="flex items-center justify-between rounded-xl border border-border/60 px-3.5 py-2.5 text-sm"
                 >
                   <span className="font-medium">{item.name}</span>
+                  <Money amount={item.amount} />
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 6-Month Need / Want / Investment Trend */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold">
+            6-Month Need / Want / Investment Trend
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={necessityTrend6m}
+                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="var(--border)"
+                  strokeOpacity={0.5}
+                />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v: number) =>
+                    v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)
+                  }
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--card)",
+                    borderColor: "var(--border)",
+                    borderRadius: "0.75rem",
+                    fontSize: "12px",
+                  }}
+                  formatter={(val) => formatLKR(Number(val ?? 0))}
+                />
+                <Bar dataKey="need" name="Need" stackId="nwi" fill="#10B981" />
+                <Bar dataKey="want" name="Want" stackId="nwi" fill="#F59E0B" />
+                <Bar
+                  dataKey="investment"
+                  name="Investment"
+                  stackId="nwi"
+                  fill="#3B82F6"
+                  radius={[4, 4, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Spending by Purpose & Top 10 Reasons */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold">
+              Spending by Purpose
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {byPurpose.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No purpose tags recorded in this range.
+              </p>
+            ) : (
+              byPurpose.map((item) => (
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between rounded-xl border border-border/60 px-3.5 py-2.5 text-sm"
+                >
+                  <span className="font-medium">{item.name}</span>
+                  <Money amount={item.amount} />
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold">
+              Top 10 Reasons
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {topReasons.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No reasons recorded in this range.
+              </p>
+            ) : (
+              topReasons.map((item) => (
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between rounded-xl border border-border/60 px-3.5 py-2.5 text-sm"
+                >
+                  <span className="truncate font-medium pr-3">{item.name}</span>
                   <Money amount={item.amount} />
                 </div>
               ))

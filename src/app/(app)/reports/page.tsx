@@ -56,7 +56,7 @@ async function ReportsData({
       .lte("paid_date", toDate),
     supabase
       .from("transactions")
-      .select("type, amount, txn_date, accounts(type)")
+      .select("type, amount, txn_date, necessity, accounts(type)")
       .gte("txn_date", twelveMonthsAgo),
   ]);
 
@@ -67,6 +67,7 @@ async function ReportsData({
     type: "income" | "expense";
     amount: number;
     txn_date: string;
+    necessity: "need" | "want" | "investment" | null;
     accounts: { type: AccountType } | Array<{ type: AccountType }> | null;
   }>;
 
@@ -74,6 +75,8 @@ async function ReportsData({
   let totalExpense = 0;
   const catMap = new Map<string, { name: string; amount: number; color: string }>();
   const accMap = new Map<string, { name: string; amount: number; color: string }>();
+  const purposeMap = new Map<string, number>();
+  const reasonMap = new Map<string, number>();
   const methodMap = new Map<string, number>();
 
   for (const tx of rangeTxs) {
@@ -102,6 +105,15 @@ async function ReportsData({
       };
       prevAcc.amount += amt;
       accMap.set(accName, prevAcc);
+
+      if (tx.purpose?.trim()) {
+        const p = tx.purpose.trim();
+        purposeMap.set(p, (purposeMap.get(p) ?? 0) + amt);
+      }
+      if (tx.reason?.trim()) {
+        const r = tx.reason.trim();
+        reasonMap.set(r, (reasonMap.get(r) ?? 0) + amt);
+      }
     }
     const methodLabel = PAYMENT_METHOD_LABELS[tx.payment_method] ?? "Other";
     methodMap.set(methodLabel, (methodMap.get(methodLabel) ?? 0) + amt);
@@ -124,6 +136,9 @@ async function ReportsData({
       expense: number;
       cashSpend: number;
       bankSpend: number;
+      need: number;
+      want: number;
+      investment: number;
     }
   >();
   for (let i = 11; i >= 0; i--) {
@@ -135,6 +150,9 @@ async function ReportsData({
       expense: 0,
       cashSpend: 0,
       bankSpend: 0,
+      need: 0,
+      want: 0,
+      investment: 0,
     });
   }
 
@@ -147,6 +165,9 @@ async function ReportsData({
       bucket.income += amt;
     } else {
       bucket.expense += amt;
+      if (t.necessity === "need") bucket.need += amt;
+      else if (t.necessity === "want") bucket.want += amt;
+      else if (t.necessity === "investment") bucket.investment += amt;
       const accType = Array.isArray(t.accounts)
         ? t.accounts[0]?.type
         : t.accounts?.type;
@@ -155,6 +176,8 @@ async function ReportsData({
         bucket.bankSpend += amt;
     }
   }
+
+  const allTrend = Array.from(trendBuckets.values());
 
   return (
     <ReportsClient
@@ -166,10 +189,18 @@ async function ReportsData({
       totalRepaid={totalRepaid}
       byCategory={Array.from(catMap.values()).sort((a, b) => b.amount - a.amount)}
       byAccount={Array.from(accMap.values()).sort((a, b) => b.amount - a.amount)}
+      byPurpose={Array.from(purposeMap.entries())
+        .map(([name, amount]) => ({ name, amount }))
+        .sort((a, b) => b.amount - a.amount)}
+      topReasons={Array.from(reasonMap.entries())
+        .map(([name, amount]) => ({ name, amount }))
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 10)}
       byMethod={Array.from(methodMap.entries())
         .map(([name, amount]) => ({ name, amount }))
         .sort((a, b) => b.amount - a.amount)}
-      monthlyTrend={Array.from(trendBuckets.values())}
+      monthlyTrend={allTrend}
+      necessityTrend6m={allTrend.slice(-6)}
     />
   );
 }

@@ -5,6 +5,7 @@ import {
   getOrSeedAccounts,
   getOrSeedCategories,
   getOrSeedUserSettings,
+  getTransactionSuggestions,
 } from "@/lib/data";
 import { getColomboMonthKey, getMonthBounds } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,9 +22,10 @@ async function TransactionsData({
   const monthFilter = params.month ?? getColomboMonthKey();
 
   const supabase = await createClient();
-  const [categories, accounts] = await Promise.all([
+  const [categories, accounts, suggestions] = await Promise.all([
     getOrSeedCategories(),
     getOrSeedAccounts(),
+    getTransactionSuggestions(),
   ]);
 
   let query = supabase
@@ -49,6 +51,7 @@ async function TransactionsData({
       categories={categories}
       accounts={accounts}
       userSettings={userSettings}
+      suggestions={suggestions}
       monthFilter={monthFilter}
     />
   );

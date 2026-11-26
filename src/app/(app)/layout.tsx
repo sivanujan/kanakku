@@ -7,6 +7,7 @@ import {
   getOrSeedAccounts,
   getOrSeedCategories,
   getOrSeedUserSettings,
+  getTransactionSuggestions,
 } from "@/lib/data";
 import { AppShell } from "@/components/layout/app-shell";
 import type { PersonRow } from "@/types/database";
@@ -22,7 +23,7 @@ async function ShellWithData({ children }: { children: React.ReactNode }) {
     redirect("/login");
   }
 
-  const [categories, accounts, peopleRes, customKindSuggestions] =
+  const [categories, accounts, peopleRes, customKindSuggestions, txSuggestions] =
     await Promise.all([
       getOrSeedCategories(),
       getOrSeedAccounts(),
@@ -32,6 +33,7 @@ async function ShellWithData({ children }: { children: React.ReactNode }) {
         .eq("is_archived", false)
         .order("name", { ascending: true }),
       getCustomKindSuggestions(),
+      getTransactionSuggestions(),
     ]);
 
   const userSettings = await getOrSeedUserSettings(accounts);
@@ -49,6 +51,7 @@ async function ShellWithData({ children }: { children: React.ReactNode }) {
       userSettings={userSettings}
       people={people}
       customKindSuggestions={customKindSuggestions}
+      txSuggestions={txSuggestions}
     >
       {children}
     </AppShell>

@@ -230,6 +230,7 @@ export async function reconcileAccountAction(input: {
 // ---------- Transactions ----------
 
 export async function createTransactionAction(input: {
+  id?: string;
   type: "income" | "expense";
   amount: number;
   category_id: string | null;
@@ -237,6 +238,10 @@ export async function createTransactionAction(input: {
   txn_date: string;
   payment_method: string;
   note?: string | null;
+  reason?: string | null;
+  necessity?: "need" | "want" | "investment" | null;
+  purpose?: string | null;
+  receipt_path?: string | null;
 }): Promise<MutationResult> {
   const parsed = transactionSchema.safeParse(input);
   if (!parsed.success) {
@@ -245,6 +250,7 @@ export async function createTransactionAction(input: {
 
   const supabase = await createClient();
   const { error } = await supabase.from("transactions").insert({
+    ...(parsed.data.id ? { id: parsed.data.id } : {}),
     type: parsed.data.type,
     amount: parsed.data.amount,
     category_id: parsed.data.category_id || null,
@@ -252,6 +258,11 @@ export async function createTransactionAction(input: {
     txn_date: parsed.data.txn_date,
     payment_method: parsed.data.payment_method,
     note: parsed.data.note || null,
+    reason: parsed.data.reason || null,
+    necessity:
+      parsed.data.type === "expense" ? parsed.data.necessity || null : null,
+    purpose: parsed.data.purpose || null,
+    receipt_path: parsed.data.receipt_path || null,
   });
 
   if (error) return { error: error.message };
@@ -269,6 +280,10 @@ export async function updateTransactionAction(
     txn_date: string;
     payment_method: string;
     note?: string | null;
+    reason?: string | null;
+    necessity?: "need" | "want" | "investment" | null;
+    purpose?: string | null;
+    receipt_path?: string | null;
   }
 ): Promise<MutationResult> {
   const parsed = transactionSchema.safeParse(input);
@@ -287,6 +302,11 @@ export async function updateTransactionAction(
       txn_date: parsed.data.txn_date,
       payment_method: parsed.data.payment_method,
       note: parsed.data.note || null,
+      reason: parsed.data.reason || null,
+      necessity:
+        parsed.data.type === "expense" ? parsed.data.necessity || null : null,
+      purpose: parsed.data.purpose || null,
+      receipt_path: parsed.data.receipt_path ?? null,
     })
     .eq("id", id);
 

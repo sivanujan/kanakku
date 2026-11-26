@@ -161,3 +161,61 @@ export async function getCustomKindSuggestions(): Promise<string[]> {
     .slice(0, 6)
     .map(([val]) => val);
 }
+
+export const DEFAULT_PURPOSES = [
+  "Personal",
+  "Farming",
+  "Freelance",
+  "Family",
+  "Home",
+];
+
+export interface TransactionSuggestions {
+  reasonsByCategory: Record<string, string[]>;
+  purposes: string[];
+}
+
+export async function getTransactionSuggestions(): Promise<TransactionSuggestions> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { reasonsByCategory: {}, purposes: DEFAULT_PURPOSES };
+  }
+
+  const { data } = await supabase
+    .from("transactions")
+    .select("category_id, reason, purpose");
+
+  const reasonCounts = new Map<string, Map<string, number>>();
+  const purposeSet = new Set<string>(DEFAULT_PURPOSES);
+
+  for (const row of data ?? []) {
+    const catKey = (row.category_id as string | null) ?? "__uncategorized__";
+    const reason = (row.reason as string | null)?.trim();
+    if (reason) {
+      const catMap = reasonCounts.get(catKey) ?? new Map<string, number>();
+      catMap.set(reason, (catMap.get(reason) ?? 0) + 1);
+      reasonCounts.set(catKey, catMap);
+    }
+    const purpose = (row.purpose as string | null)?.trim();
+    if (purpose) {
+      purposeSet.add(purpose);
+    }
+  }
+
+  const reasonsByCategory: Record<string, string[]> = {};
+  for (const [catKey, map] of reasonCounts.entries()) {
+    reasonsByCategory[catKey] = Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([r]) => r);
+  }
+
+  return {
+    reasonsByCategory,
+    purposes: Array.from(purposeSet),
+  };
+}

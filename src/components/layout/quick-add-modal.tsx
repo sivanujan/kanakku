@@ -16,16 +16,16 @@ import {
 import {
   createCreditAction,
   createRepaymentAction,
-  createTransactionAction,
   createTransferAction,
 } from "@/app/(app)/actions";
+import { TransactionForm } from "@/components/transactions/transaction-form";
+import type { TransactionSuggestions } from "@/lib/data";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
-  AccountSelector,
   RepaymentAccountToggle,
   getDefaultAccountId,
 } from "@/components/accounts/account-selector";
@@ -47,14 +47,6 @@ export type QuickAddMode =
   | "transfer"
   | "credit"
   | "repayment";
-
-const txFormSchema = z.object({
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
-  category_id: z.string().optional(),
-  txn_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date required"),
-  payment_method: z.enum(["cash", "bank", "ez_cash", "mcash", "card", "other"]),
-  note: z.string().optional(),
-});
 
 const transferFormSchema = z.object({
   from_account_id: z.string().uuid("Select source account"),
@@ -79,7 +71,6 @@ const repayFormSchema = z.object({
   note: z.string().optional(),
 });
 
-type TxFormInput = z.input<typeof txFormSchema>;
 type TransferFormInput = z.input<typeof transferFormSchema>;
 type FastReloadInput = z.input<typeof fastReloadSchema>;
 type RepayFormInput = z.input<typeof repayFormSchema>;
@@ -93,6 +84,7 @@ export function QuickAddModal({
   userSettings,
   people,
   customKindSuggestions = [],
+  txSuggestions = { reasonsByCategory: {}, purposes: [] },
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -102,16 +94,10 @@ export function QuickAddModal({
   userSettings: UserSettingsRow | null;
   people: Pick<PersonRow, "id" | "name" | "network">[];
   customKindSuggestions?: string[];
+  txSuggestions?: TransactionSuggestions;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<QuickAddMode>(initialMode);
-  const [txAccountId, setTxAccountId] = useState<string>(() =>
-    getDefaultAccountId(
-      accounts,
-      userSettings,
-      initialMode === "income" ? "income" : "expense"
-    )
-  );
   const [reloadAccountId, setReloadAccountId] = useState<string>(() =>
     getDefaultAccountId(accounts, userSettings, "reload")
   );
@@ -142,11 +128,7 @@ export function QuickAddModal({
 
   function switchMode(next: QuickAddMode) {
     setMode(next);
-    if (next === "income") {
-      setTxAccountId(getDefaultAccountId(accounts, userSettings, "income"));
-    } else if (next === "expense") {
-      setTxAccountId(getDefaultAccountId(accounts, userSettings, "expense"));
-    } else if (next === "credit") {
+    if (next === "credit") {
       setReloadAccountId(getDefaultAccountId(accounts, userSettings, "reload"));
     } else if (next === "repayment") {
       setRepayAccountId(
@@ -154,16 +136,6 @@ export function QuickAddModal({
       );
     }
   }
-
-  const txForm = useForm<TxFormInput>({
-    resolver: zodResolver(txFormSchema),
-    defaultValues: {
-      txn_date: today,
-      payment_method: "bank",
-      category_id: "",
-      note: "",
-    },
-  });
 
   const tfForm = useForm<TransferFormInput>({
     resolver: zodResolver(transferFormSchema),
@@ -194,10 +166,6 @@ export function QuickAddModal({
     },
   });
 
-  const filteredCategories = categories.filter(
-    (c) => c.type === (mode === "income" ? "income" : "expense")
-  );
-
   function applyTransferPreset(preset: "atm" | "deposit") {
     const bank =
       activeAccounts.find((a) => a.type === "bank") ?? activeAccounts[0];
@@ -215,35 +183,6 @@ export function QuickAddModal({
       tfForm.setValue("to_account_id", bank.account_id);
       tfForm.setValue("note", "Deposit to bank");
     }
-  }
-
-  async function onSubmitTx(values: TxFormInput) {
-    setSubmitting(true);
-    const parsed = txFormSchema.parse(values);
-    const res = await createTransactionAction({
-      type: mode === "income" ? "income" : "expense",
-      amount: parsed.amount,
-      category_id: parsed.category_id || null,
-      account_id: txAccountId,
-      txn_date: parsed.txn_date,
-      payment_method: parsed.payment_method,
-      note: parsed.note || null,
-    });
-    setSubmitting(false);
-
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success(mode === "income" ? "Income recorded" : "Expense recorded");
-    txForm.reset({
-      txn_date: today,
-      payment_method: "bank",
-      category_id: "",
-      note: "",
-    });
-    onOpenChange(false);
-    router.refresh();
   }
 
   async function onSubmitTransfer(values: TransferFormInput) {
@@ -343,12 +282,12 @@ export function QuickAddModal({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: "expense", label: "Expense", icon: ArrowUpRight },
-    { id: "income", label: "Income", icon: ArrowDownLeft },
-    { id: "credit", label: "Reload", icon: Smartphone },
-    { id: "repayment", label: "Repay", icon: HandCoins },
-    { id: "transfer", label: "Transfer", icon: ArrowLeftRight },
-  ];
+      { id: "expense", label: "Expense", icon: ArrowUpRight },
+      { id: "income", label: "Income", icon: ArrowDownLeft },
+      { id: "credit", label: "Reload", icon: Smartphone },
+      { id: "repayment", label: "Repay", icon: HandCoins },
+      { id: "transfer", label: "Transfer", icon: ArrowLeftRight },
+    ];
 
   const reloadAccountName =
     activeAccounts.find((a) => a.account_id === reloadAccountId)?.name ?? "BOC";
@@ -370,11 +309,10 @@ export function QuickAddModal({
                 key={tab.id}
                 type="button"
                 onClick={() => switchMode(tab.id)}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-all ${
-                  active
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-all ${active
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{tab.label}</span>
@@ -384,77 +322,15 @@ export function QuickAddModal({
         </div>
 
         {(mode === "income" || mode === "expense") && (
-          <form onSubmit={txForm.handleSubmit(onSubmitTx)} className="space-y-3.5">
-            <AccountSelector
-              accounts={accounts}
-              value={txAccountId}
-              onChange={setTxAccountId}
-            />
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="qa-tx-amount">Amount (LKR)</Label>
-                <Input
-                  id="qa-tx-amount"
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="1250.00"
-                  className="money-tabular"
-                  {...txForm.register("amount")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="qa-tx-date">Date</Label>
-                <Input
-                  id="qa-tx-date"
-                  type="date"
-                  {...txForm.register("txn_date")}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="qa-tx-cat">Category</Label>
-                <Select id="qa-tx-cat" {...txForm.register("category_id")}>
-                  <option value="">Uncategorized</option>
-                  {filteredCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="qa-tx-method">Method</Label>
-                <Select id="qa-tx-method" {...txForm.register("payment_method")}>
-                  {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="qa-tx-note">Note (optional)</Label>
-              <Input
-                id="qa-tx-note"
-                placeholder="Lunch, Dialog fiber, Farm harvest..."
-                {...txForm.register("note")}
-              />
-            </div>
-
-            <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting
-                ? "Saving..."
-                : mode === "income"
-                ? "Save Income"
-                : "Save Expense"}
-            </Button>
-          </form>
+          <TransactionForm
+            key={mode}
+            categories={categories}
+            accounts={accounts}
+            userSettings={userSettings}
+            suggestions={txSuggestions}
+            initialType={mode === "income" ? "income" : "expense"}
+            onSuccess={() => onOpenChange(false)}
+          />
         )}
 
         {/* Fast Reload Screen */}
@@ -541,11 +417,10 @@ export function QuickAddModal({
                       key={k}
                       type="button"
                       onClick={() => setReloadKind(k)}
-                      className={`h-9 rounded-xl border px-2.5 text-xs font-semibold ${
-                        reloadKind === k
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "border-border bg-card text-muted-foreground"
-                      }`}
+                      className={`h-9 rounded-xl border px-2.5 text-xs font-semibold ${reloadKind === k
+                        ? "border-primary bg-primary/15 text-primary"
+                        : "border-border bg-card text-muted-foreground"
+                        }`}
                     >
                       {label}
                     </button>
@@ -592,11 +467,10 @@ export function QuickAddModal({
                         key={net}
                         type="button"
                         onClick={() => setReloadNetwork(net)}
-                        className={`h-9 rounded-xl border px-2.5 text-xs font-semibold ${
-                          reloadNetwork === net
-                            ? "border-primary bg-primary/15 text-primary"
-                            : "border-border bg-card text-muted-foreground"
-                        }`}
+                        className={`h-9 rounded-xl border px-2.5 text-xs font-semibold ${reloadNetwork === net
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-card text-muted-foreground"
+                          }`}
                       >
                         {NETWORK_LABELS[net]}
                       </button>

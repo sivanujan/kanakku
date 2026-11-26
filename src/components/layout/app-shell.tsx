@@ -19,14 +19,16 @@ import {
   ChevronUp,
   Sun,
   Moon,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { signOutAction } from "@/app/(auth)/login/actions";
 import { Logo } from "@/components/brand/Logo";
 import { LogoMark } from "@/components/brand/LogoMark";
+import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { QuickAddModal, type QuickAddMode } from "./quick-add-modal";
 import { CommandPalette } from "./command-palette";
-import { ThemeToggle } from "./theme-toggle";
+import type { TransactionSuggestions } from "@/lib/data";
 import type {
   AccountBalanceRow,
   CategoryRow,
@@ -45,13 +47,13 @@ const SIDEBAR_NAV = [
 
 function getPageTitle(pathname: string): string {
   if (pathname === "/") return "Dashboard";
-  if (pathname.startsWith("/transactions")) return "Transactions";
-  if (pathname.startsWith("/accounts/")) return "Account Ledger";
+  if (pathname.startsWith("/transactions")) return "Ledger";
+  if (pathname.startsWith("/accounts/")) return "Account";
   if (pathname.startsWith("/accounts")) return "Accounts";
-  if (pathname.startsWith("/people/")) return "Person Ledger";
+  if (pathname.startsWith("/people/")) return "Person";
   if (pathname.startsWith("/people")) return "People";
   if (pathname.startsWith("/reports")) return "Reports";
-  if (pathname.startsWith("/settings")) return "More & Settings";
+  if (pathname.startsWith("/settings")) return "Settings";
   return "Kanakku";
 }
 
@@ -62,6 +64,7 @@ function AppShellInner({
   userSettings,
   people,
   customKindSuggestions,
+  txSuggestions,
   children,
 }: {
   userEmail: string;
@@ -70,6 +73,7 @@ function AppShellInner({
   userSettings: UserSettingsRow | null;
   people: Pick<PersonRow, "id" | "name" | "network">[];
   customKindSuggestions: string[];
+  txSuggestions: TransactionSuggestions;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -78,6 +82,7 @@ function AppShellInner({
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddMode, setQuickAddMode] = useState<QuickAddMode>("expense");
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -106,7 +111,7 @@ function AppShellInner({
   }
 
   return (
-    <div className="min-h-dvh flex bg-background text-foreground">
+    <div className="min-h-dvh w-full flex bg-background text-foreground">
       {/* Desktop Collapsible Sidebar (>= 768px) */}
       <aside
         className={cn(
@@ -198,7 +203,7 @@ function AppShellInner({
           </button>
         </div>
 
-        {/* Nav Items with 3px left indicator bar */}
+        {/* Nav Items */}
         <nav className="flex-1 space-y-1 px-3 py-2 overflow-y-auto">
           {SIDEBAR_NAV.map((item) => {
             const Icon = item.icon;
@@ -229,7 +234,7 @@ function AppShellInner({
           })}
         </nav>
 
-        {/* Clean Sidebar Footer User Card + Dropdown */}
+        {/* Sidebar Footer User Card */}
         <div className="relative border-t border-border p-3">
           {userMenuOpen && (
             <div className="absolute bottom-16 left-3 right-3 z-50 rounded-2xl border border-border bg-card p-1.5 shadow-xl">
@@ -271,6 +276,7 @@ function AppShellInner({
           <button
             type="button"
             onClick={() => setUserMenuOpen((v) => !v)}
+            title={userEmail}
             className={cn(
               "flex w-full items-center gap-2.5 rounded-xl border border-border bg-background/50 p-2 text-left transition-colors hover:bg-accent",
               collapsed && "justify-center p-1.5"
@@ -299,34 +305,45 @@ function AppShellInner({
         </div>
       </aside>
 
-      {/* Main Content Area — left-aligned with sidebar, max-w-[1400px] */}
+      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Sticky Header (< 768px) */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card/85 px-4 backdrop-blur-md md:hidden">
-          <div className="flex items-center gap-2.5">
-            <LogoMark size={28} />
-            <h1 className="text-base font-bold tracking-tight">{title}</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              aria-label="Search"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-            <ThemeToggle compact />
+        {/* Mobile Sticky Top App Bar with Safe Area Inset Top */}
+        <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-md pt-safe md:hidden">
+          <div className="flex h-14 items-center justify-between px-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <LogoMark size={26} />
+              <h1 className="truncate text-base font-bold tracking-tight">
+                {title}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                aria-label="Search"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent"
+              >
+                <Search className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMoreSheetOpen(true)}
+                aria-label="Open menu"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-xs font-bold text-primary"
+              >
+                {initials}
+              </button>
+            </div>
           </div>
         </header>
 
-        <main className="w-full max-w-[1400px] flex-1 px-4 py-5 pb-28 md:px-6 lg:px-10 md:py-7 md:pb-12">
+        <main className="w-full min-w-0 max-w-[1400px] flex-1 px-4 py-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-6 lg:px-10 md:py-7 md:pb-12">
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar with Raised Center "+" Button (< 768px) */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/85 backdrop-blur-xl pb-safe md:hidden">
+      {/* Mobile Bottom Tab Bar: Home, People, [+], Accounts, Ledger */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/90 backdrop-blur-xl pb-safe md:hidden">
         <div className="grid grid-cols-5 items-end px-1">
           <Link
             href="/"
@@ -340,16 +357,16 @@ function AppShellInner({
           </Link>
 
           <Link
-            href="/transactions"
+            href="/people"
             className={cn(
               "flex min-h-[52px] flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-medium",
-              pathname.startsWith("/transactions")
+              pathname.startsWith("/people")
                 ? "text-primary"
                 : "text-muted-foreground"
             )}
           >
-            <ArrowLeftRight className="h-5 w-5" />
-            <span>Ledger</span>
+            <Users className="h-5 w-5" />
+            <span>People</span>
           </Link>
 
           {/* Raised Center "+" Button */}
@@ -378,21 +395,81 @@ function AppShellInner({
           </Link>
 
           <Link
-            href="/settings"
+            href="/transactions"
             className={cn(
               "flex min-h-[52px] flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-medium",
-              pathname.startsWith("/settings") ||
-                pathname.startsWith("/reports") ||
-                pathname.startsWith("/people")
+              pathname.startsWith("/transactions")
                 ? "text-primary"
                 : "text-muted-foreground"
             )}
           >
-            <Users className="h-5 w-5" />
-            <span>More</span>
+            <ArrowLeftRight className="h-5 w-5" />
+            <span>Ledger</span>
           </Link>
         </div>
       </nav>
+
+      {/* Mobile "More" Sheet opened from top-right avatar */}
+      <ResponsiveModal
+        open={moreSheetOpen}
+        onOpenChange={setMoreSheetOpen}
+        title="Kanakku Menu"
+        description={userEmail}
+      >
+        <div className="space-y-2">
+          <Link
+            href="/reports"
+            onClick={() => setMoreSheetOpen(false)}
+            className="flex min-h-[48px] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-accent"
+          >
+            <BarChart3 className="h-5 w-5 text-emerald-500" />
+            <span>Reports &amp; Analytics</span>
+          </Link>
+
+          <Link
+            href="/settings"
+            onClick={() => setMoreSheetOpen(false)}
+            className="flex min-h-[48px] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-accent"
+          >
+            <Settings className="h-5 w-5 text-primary" />
+            <span>Settings &amp; Categories</span>
+          </Link>
+
+          <a
+            href="/api/export?type=transactions"
+            onClick={() => setMoreSheetOpen(false)}
+            className="flex min-h-[48px] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-accent"
+          >
+            <Download className="h-5 w-5 text-muted-foreground" />
+            <span>Export Transactions CSV</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTheme(isDark ? "light" : "dark");
+            }}
+            className="flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-accent text-left"
+          >
+            {isDark ? (
+              <Sun className="h-5 w-5 text-amber-400" />
+            ) : (
+              <Moon className="h-5 w-5 text-slate-600" />
+            )}
+            <span>Switch to {isDark ? "Light" : "Dark"} Mode</span>
+          </button>
+
+          <form action={signOutAction} className="pt-2">
+            <button
+              type="submit"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-500"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign Out</span>
+            </button>
+          </form>
+        </div>
+      </ResponsiveModal>
 
       <QuickAddModal
         key={quickAddMode}
@@ -404,6 +481,7 @@ function AppShellInner({
         userSettings={userSettings}
         people={people}
         customKindSuggestions={customKindSuggestions}
+        txSuggestions={txSuggestions}
       />
 
       <CommandPalette
@@ -424,6 +502,7 @@ export function AppShell(props: {
   userSettings: UserSettingsRow | null;
   people: Pick<PersonRow, "id" | "name" | "network">[];
   customKindSuggestions: string[];
+  txSuggestions: TransactionSuggestions;
   children: React.ReactNode;
 }) {
   return (

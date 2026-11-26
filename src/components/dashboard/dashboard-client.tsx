@@ -13,6 +13,7 @@ import {
   Wallet,
   MessageCircle,
   Smartphone,
+  Scale,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +42,7 @@ export interface ActivityItem {
   subtitle: string;
   date: string;
   amount: number;
+  isReconcile?: boolean;
 }
 
 interface DashboardClientProps {
@@ -62,6 +64,7 @@ interface DashboardClientProps {
   dailySeries: DailySeriesPoint[];
   categorySlices: CategorySlice[];
   accountSplit: AccountSplitPoint;
+  necessityTotals: { need: number; want: number; investment: number };
   top5Owing: PersonBalanceRow[];
   recentActivity: ActivityItem[];
   todayISO: string;
@@ -75,9 +78,7 @@ function DeltaBadge({
   label: string;
 }) {
   if (pct === null) {
-    return (
-      <span className="text-[11px] text-muted-foreground">vs {label}</span>
-    );
+    return null;
   }
   const positive = pct >= 0;
   return (
@@ -110,6 +111,7 @@ export function DashboardClient({
   dailySeries,
   categorySlices,
   accountSplit,
+  necessityTotals,
   top5Owing,
   recentActivity,
   todayISO,
@@ -122,8 +124,8 @@ export function DashboardClient({
     <div className="space-y-6">
       {/* Greeting + Month Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight">
             {greeting}, Sivanujan
           </h1>
           <p className="text-xs text-muted-foreground">{todayDisplay}</p>
@@ -224,27 +226,27 @@ export function DashboardClient({
               Manage
             </Link>
           </div>
-          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-1 md:grid md:grid-cols-3 lg:grid-cols-4 md:overflow-visible">
+          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-1 md:mx-0 md:px-0 md:grid md:grid-cols-3 lg:grid-cols-4 md:overflow-visible">
             {activeAccounts.map((acc) => (
               <Link
                 key={acc.account_id}
                 href={`/accounts/${acc.account_id}`}
-                className="min-w-[68%] sm:min-w-[210px] snap-start md:min-w-0 block"
+                className="w-[78%] max-w-[320px] shrink-0 snap-start md:w-auto md:max-w-none block min-w-0"
               >
-                <Card className="transition-all hover:-translate-y-0.5 hover:border-primary/40">
-                  <CardContent className="flex items-center gap-3 p-3.5">
+                <Card className="h-full transition-all hover:-translate-y-0.5 hover:border-primary/40">
+                  <CardContent className="flex items-center gap-3 p-3.5 min-w-0">
                     <span
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
                       style={{ backgroundColor: acc.color }}
                     >
                       <AccountTypeIcon type={acc.type} className="h-4 w-4" />
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-muted-foreground">
                         {acc.name}
                       </p>
-                      <p className="text-sm font-bold">
-                        <Money amount={acc.current_balance} />
+                      <p className="text-xl font-bold money-tabular whitespace-nowrap">
+                        <Money amount={acc.current_balance} sign="auto" />
                       </p>
                     </div>
                   </CardContent>
@@ -262,15 +264,15 @@ export function DashboardClient({
         transition={{ duration: 0.3, delay: 0.05 }}
         className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
       >
-        <Card className="transition-transform hover:-translate-y-0.5">
-          <CardContent className="p-4 md:p-5">
+        <Card className="h-full transition-transform hover:-translate-y-0.5">
+          <CardContent className="p-4 md:p-5 h-full flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Income</span>
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
                 <ArrowDownLeft className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-lg md:text-xl font-bold text-emerald-500">
+            <p className="mt-2 text-lg sm:text-xl md:text-2xl font-bold text-emerald-500">
               <Money amount={totalIncome} sign="income" />
             </p>
             <div className="mt-1">
@@ -279,15 +281,15 @@ export function DashboardClient({
           </CardContent>
         </Card>
 
-        <Card className="transition-transform hover:-translate-y-0.5">
-          <CardContent className="p-4 md:p-5">
+        <Card className="h-full transition-transform hover:-translate-y-0.5">
+          <CardContent className="p-4 md:p-5 h-full flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Expenses</span>
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/15 text-rose-500">
                 <ArrowUpRight className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-lg md:text-xl font-bold text-rose-500">
+            <p className="mt-2 text-lg sm:text-xl md:text-2xl font-bold text-rose-500">
               <Money amount={totalExpense} sign="expense" />
             </p>
             <div className="mt-1">
@@ -296,8 +298,8 @@ export function DashboardClient({
           </CardContent>
         </Card>
 
-        <Card className="transition-transform hover:-translate-y-0.5">
-          <CardContent className="p-4 md:p-5">
+        <Card className="h-full transition-transform hover:-translate-y-0.5">
+          <CardContent className="p-4 md:p-5 h-full flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Net Cash Flow</span>
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-foreground">
@@ -305,7 +307,7 @@ export function DashboardClient({
               </span>
             </div>
             <p
-              className={`mt-2 text-lg md:text-xl font-bold ${
+              className={`mt-2 text-lg sm:text-xl md:text-2xl font-bold ${
                 netBalance >= 0 ? "text-foreground" : "text-rose-500"
               }`}
             >
@@ -317,16 +319,16 @@ export function DashboardClient({
           </CardContent>
         </Card>
 
-        <Link href="/people" className="block">
+        <Link href="/people" className="block h-full">
           <Card className="h-full transition-all hover:-translate-y-0.5 hover:border-amber-500/50">
-            <CardContent className="p-4 md:p-5">
+            <CardContent className="p-4 md:p-5 h-full flex flex-col justify-between">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Others Owe Me</span>
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-500">
                   <HandCoins className="h-4 w-4" />
                 </span>
               </div>
-              <p className="mt-2 text-lg md:text-xl font-bold text-amber-500">
+              <p className="mt-2 text-lg sm:text-xl md:text-2xl font-bold text-amber-500">
                 <Money amount={totalOutstanding} />
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
@@ -344,6 +346,68 @@ export function DashboardClient({
         categorySlices={categorySlices}
         accountSplit={accountSplit}
       />
+
+      {/* Need vs Want this month */}
+      {necessityTotals.need + necessityTotals.want + necessityTotals.investment > 0 && (() => {
+        const sum =
+          necessityTotals.need +
+          necessityTotals.want +
+          necessityTotals.investment;
+        const pct = (v: number) => Math.round((v / sum) * 100);
+        return (
+          <Card>
+            <CardContent className="p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Need vs Want this month
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  <Money amount={sum} />
+                </span>
+              </div>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-secondary">
+                {necessityTotals.need > 0 && (
+                  <div
+                    className="bg-emerald-500 transition-all"
+                    style={{ width: `${(necessityTotals.need / sum) * 100}%` }}
+                  />
+                )}
+                {necessityTotals.want > 0 && (
+                  <div
+                    className="bg-amber-500 transition-all"
+                    style={{ width: `${(necessityTotals.want / sum) * 100}%` }}
+                  />
+                )}
+                {necessityTotals.investment > 0 && (
+                  <div
+                    className="bg-blue-500 transition-all"
+                    style={{
+                      width: `${(necessityTotals.investment / sum) * 100}%`,
+                    }}
+                  />
+                )}
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Need: <Money amount={necessityTotals.need} /> ({pct(necessityTotals.need)}%)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  Want: <Money amount={necessityTotals.want} /> ({pct(necessityTotals.want)}%)
+                </span>
+                {necessityTotals.investment > 0 && (
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-blue-500" />
+                    Investment: <Money amount={necessityTotals.investment} /> (
+                    {pct(necessityTotals.investment)}%)
+                  </span>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* Who Owes Me & Recent Activity */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -472,7 +536,9 @@ export function DashboardClient({
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                          isTransfer
+                          item.isReconcile
+                            ? "bg-amber-500/15 text-amber-500"
+                            : isTransfer
                             ? "bg-blue-500/15 text-blue-500"
                             : isCredit
                             ? "bg-amber-500/15 text-amber-500"
@@ -481,7 +547,9 @@ export function DashboardClient({
                             : "bg-rose-500/15 text-rose-500"
                         }`}
                       >
-                        {isTransfer ? (
+                        {item.isReconcile ? (
+                          <Scale className="h-4 w-4" />
+                        ) : isTransfer ? (
                           <ArrowLeftRight className="h-4 w-4" />
                         ) : isCredit ? (
                           <Smartphone className="h-4 w-4" />

@@ -7,7 +7,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, ChevronRight, Archive, Smartphone } from "lucide-react";
+import {
+  UserPlus,
+  Search,
+  Smartphone,
+  MessageCircle,
+  ArrowUpDown,
+  Check,
+} from "lucide-react";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { createCreditAction, createPersonAction } from "@/app/(app)/actions";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
@@ -17,14 +24,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Money } from "@/components/ui/money";
 import { getDefaultAccountId } from "@/components/accounts/account-selector";
 import {
   NETWORK_LABELS,
-  formatDateDisplay,
+  buildWhatsAppUrl,
+  daysSinceDate,
   formatLKR,
   getColomboTodayISO,
   getInitials,
 } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type {
   AccountBalanceRow,
   PersonBalanceRow,
@@ -39,6 +49,8 @@ const personFormSchema = z.object({
 });
 
 type PersonFormInput = z.input<typeof personFormSchema>;
+type FilterChip = "all" | "owing" | "settled" | "archived";
+type SortOption = "outstanding" | "name" | "recent";
 
 export function PeopleClient({
   people,
@@ -59,9 +71,11 @@ export function PeopleClient({
   const [reloadAmount, setReloadAmount] = useState("");
   const [reloadNote, setReloadNote] = useState("");
   const [query, setQuery] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
-  const [sortBy, setSortBy] = useState<"outstanding" | "name">("outstanding");
+  const [filterChip, setFilterChip] = useState<FilterChip>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("outstanding");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const todayISO = getColomboTodayISO();
 
   const defaultReloadAccountId = getDefaultAccountId(
     accounts,
@@ -71,6 +85,16 @@ export function PeopleClient({
   const defaultReloadAccountName =
     accounts.find((a) => a.account_id === defaultReloadAccountId)?.name ??
     "BOC";
+
+  const form = useForm<PersonFormInput>({
+    resolver: zodResolver(personFormSchema),
+    defaultValues: {
+      name: "",
+      phone: "",
+      network: "dialog",
+      note: "",
+    },
+  });
 
   function onFastReloadSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,7 +109,7 @@ export function PeopleClient({
         person_id: reloadTarget.person_id,
         account_id: defaultReloadAccountId,
         amount: amt,
-        credit_date: getColomboTodayISO(),
+        credit_date: todayISO,
         kind: "reload",
         network: reloadTarget.network,
         note: reloadNote.trim() || null,
@@ -101,16 +125,6 @@ export function PeopleClient({
       router.refresh();
     });
   }
-
-  const form = useForm<PersonFormInput>({
-    resolver: zodResolver(personFormSchema),
-    defaultValues: {
-      name: "",
-      phone: "",
-      network: "dialog",
-      note: "",
-    },
-  });
 
   function onSubmit(values: PersonFormInput) {
     const parsed = personFormSchema.parse(values);
@@ -135,7 +149,14 @@ export function PeopleClient({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return people
-      .filter((p) => (showArchived ? true : !p.is_archived))
+      .filter((p) => {
+        const out = Number(p.outstanding) || 0;
+        if (filterChip === "archived") return p.is_archived;
+        if (p.is_archived) return false;
+        if (filterChip === "owing") return out > 0;
+        if (filterChip === "settled") return out <= 0;
+        return true;
+      })
       .filter((p) => {
         if (!q) return true;
         return (
@@ -145,22 +166,23 @@ export function PeopleClient({
       })
       .sort((a, b) => {
         if (sortBy === "name") return a.name.localeCompare(b.name);
+        if (sortBy === "recent") {
+          return (b.last_activity ?? "").localeCompare(a.last_activity ?? "");
+        }
         return Number(b.outstanding) - Number(a.outstanding);
       });
-  }, [people, query, showArchived, sortBy]);
+  }, [people, query, filterChip, sortBy]);
 
   const totalOutstanding = people
     .filter((p) => !p.is_archived)
     .reduce((sum, p) => sum + Math.max(0, Number(p.outstanding) || 0), 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight">
-            People &amp; Credits
-          </h1>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight">People</h1>
           <p className="text-xs text-muted-foreground">
             Total outstanding:{" "}
             <span className="money-tabular font-semibold text-amber-500">
@@ -176,40 +198,102 @@ export function PeopleClient({
             )}
           </p>
         </div>
-        <Button type="button" onClick={() => setModalOpen(true)}>
+
+        <Button
+          type="button"
+          size="icon"
+          onClick={() => setModalOpen(true)}
+          aria-label="Add Person"
+          className="h-11 w-11 md:hidden shrink-0"
+        >
+          <UserPlus className="h-5 w-5" />
+        </Button>
+        <Button
+          type="button"
+          onClick={() => setModalOpen(true)}
+          className="hidden md:inline-flex shrink-0"
+        >
           <UserPlus className="h-4 w-4" />
           Add Person
         </Button>
       </div>
 
-      {/* Controls */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[200px]">
+      {/* Search + Filter Chips + Sort Icon Menu */}
+      <div className="space-y-2.5">
+        <div className="relative w-full">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name or phone..."
-            className="pl-10"
+            className="pl-10 w-full"
           />
         </div>
-        <Select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as "outstanding" | "name")}
-          className="w-40"
-        >
-          <option value="outstanding">Sort: Outstanding</option>
-          <option value="name">Sort: Name</option>
-        </Select>
-        <Button
-          type="button"
-          variant={showArchived ? "secondary" : "outline"}
-          size="default"
-          onClick={() => setShowArchived((v) => !v)}
-        >
-          <Archive className="h-4 w-4" />
-          {showArchived ? "Showing Archived" : "Archived"}
-        </Button>
+
+        <div className="flex items-center justify-between gap-2 relative">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+            {(
+              [
+                ["all", "All"],
+                ["owing", "Owes me"],
+                ["settled", "Settled"],
+                ["archived", "Archived"],
+              ] as const
+            ).map(([chip, label]) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => setFilterChip(chip)}
+                className={cn(
+                  "h-9 shrink-0 rounded-xl border px-3 text-xs font-semibold transition-colors",
+                  filterChip === chip
+                    ? "border-primary bg-primary/15 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setSortMenuOpen((v) => !v)}
+              aria-label="Sort people"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <ArrowUpDown className="h-4 w-4" />
+            </button>
+
+            {sortMenuOpen && (
+              <div className="absolute right-0 top-12 z-30 w-40 rounded-xl border border-border bg-card p-1 shadow-xl">
+                {(
+                  [
+                    ["outstanding", "Outstanding"],
+                    ["name", "Name"],
+                    ["recent", "Recent"],
+                  ] as const
+                ).map(([opt, label]) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setSortBy(opt);
+                      setSortMenuOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent"
+                  >
+                    <span>{label}</span>
+                    {sortBy === opt && (
+                      <Check className="h-3.5 w-3.5 text-primary" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* List */}
@@ -235,68 +319,106 @@ export function PeopleClient({
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {filtered.map((p) => {
+            const given = Number(p.total_given) || 0;
+            const repaid = Number(p.total_repaid) || 0;
             const outstanding = Number(p.outstanding) || 0;
-            return (
-              <Card key={p.person_id} className="h-full transition-colors hover:border-primary/50">
-                <CardContent className="flex items-center justify-between gap-2 p-4">
-                  <Link
-                    href={`/people/${p.person_id}`}
-                    className="flex items-center gap-3 min-w-0 flex-1"
-                  >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-secondary text-sm font-bold">
-                      {getInitials(p.name)}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-semibold">
-                          {p.name}
-                        </p>
-                        <Badge variant="outline" className="text-[10px]">
-                          {NETWORK_LABELS[p.network]}
-                        </Badge>
-                        {p.is_archived && (
-                          <Badge variant="default" className="text-[10px]">
-                            Archived
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {p.phone || "No phone"}
-                        {p.last_activity
-                          ? ` · Last ${formatDateDisplay(p.last_activity)}`
-                          : ""}
-                      </p>
-                    </div>
-                  </Link>
+            const hasPartial = repaid > 0 && outstanding > 0 && given > 0;
+            const progress = hasPartial
+              ? Math.min(100, Math.round((repaid / given) * 100))
+              : 0;
+            const days = daysSinceDate(p.last_activity, todayISO);
+            const activityLabel =
+              days === null
+                ? "No activity"
+                : days === 0
+                ? "Today"
+                : days === 1
+                ? "1 day ago"
+                : `${days} days ago`;
+            const waUrl = buildWhatsAppUrl(p.phone, p.name, outstanding);
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReloadTarget(p);
-                        setReloadAmount("");
-                        setReloadNote("");
-                      }}
-                      aria-label={`Quick reload ${p.name}`}
-                      className="inline-flex h-9 items-center gap-1 rounded-xl border border-border bg-secondary/70 px-2.5 text-xs font-semibold text-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
-                    >
-                      <Smartphone className="h-3.5 w-3.5" />
-                      <span>Reload</span>
-                    </button>
+            return (
+              <Card
+                key={p.person_id}
+                className="transition-colors hover:border-primary/50"
+              >
+                <CardContent className="p-3.5 space-y-2">
+                  {/* Line 1: avatar · name · network ............ amount / Settled */}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
                     <Link
                       href={`/people/${p.person_id}`}
-                      className="flex items-center gap-1"
+                      className="flex items-center gap-2.5 min-w-0 flex-1"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary text-xs font-bold">
+                        {getInitials(p.name)}
+                      </span>
+                      <span className="truncate text-sm font-semibold">
+                        {p.name}
+                      </span>
+                      <Badge variant="outline" className="text-[10px] shrink-0">
+                        {NETWORK_LABELS[p.network]}
+                      </Badge>
+                    </Link>
+
+                    <Link
+                      href={`/people/${p.person_id}`}
+                      className="shrink-0"
                     >
                       {outstanding > 0 ? (
-                        <Badge variant="warning" className="money-tabular">
-                          {formatLKR(outstanding)}
-                        </Badge>
+                        <span className="text-sm font-bold text-amber-500">
+                          <Money amount={outstanding} />
+                        </span>
                       ) : (
                         <Badge variant="success">Settled</Badge>
                       )}
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     </Link>
                   </div>
+
+                  {/* Line 2: phone · last activity ............ Reload & WhatsApp buttons */}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <Link
+                      href={`/people/${p.person_id}`}
+                      className="min-w-0 flex-1 truncate text-xs text-muted-foreground pl-11"
+                    >
+                      {p.phone || "No phone"} · {activityLabel}
+                    </Link>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReloadTarget(p);
+                          setReloadAmount("");
+                          setReloadNote("");
+                        }}
+                        aria-label={`Quick reload ${p.name}`}
+                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-secondary/70 text-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
+                      >
+                        <Smartphone className="h-4 w-4" />
+                      </button>
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`WhatsApp ${p.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Progress bar ONLY when partial repayments exist */}
+                  {hasPartial && (
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className="h-full rounded-full bg-emerald-500"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );

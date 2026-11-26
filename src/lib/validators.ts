@@ -54,6 +54,7 @@ export const userSettingsSchema = z.object({
 });
 
 export const transactionSchema = z.object({
+  id: z.string().uuid().optional(),
   type: z.enum(["income", "expense"]),
   amount: z.coerce
     .number()
@@ -64,6 +65,10 @@ export const transactionSchema = z.object({
   txn_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid date is required"),
   payment_method: z.enum(["cash", "bank", "ez_cash", "mcash", "card", "other"]),
   note: z.string().trim().max(300).optional().nullable(),
+  reason: z.string().trim().max(120, "Max 120 characters").optional().nullable(),
+  necessity: z.enum(["need", "want", "investment"]).optional().nullable(),
+  purpose: z.string().trim().max(40, "Max 40 characters").optional().nullable(),
+  receipt_path: z.string().trim().max(300).optional().nullable(),
 });
 
 export const personSchema = z.object({

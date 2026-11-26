@@ -121,6 +121,9 @@ async function DashboardData({
   let bankExp = 0;
   let cashExp = 0;
   let walletExp = 0;
+  let needTotal = 0;
+  let wantTotal = 0;
+  let investmentTotal = 0;
 
   const dayMap = new Map<string, { income: number; expense: number }>();
   const catMap = new Map<string, { name: string; value: number; color: string }>();
@@ -136,6 +139,10 @@ async function DashboardData({
     } else {
       totalExpense += amt;
       existingDay.expense += amt;
+
+      if (tx.necessity === "need") needTotal += amt;
+      else if (tx.necessity === "want") wantTotal += amt;
+      else if (tx.necessity === "investment") investmentTotal += amt;
 
       const accType = tx.accounts?.type ?? "cash";
       if (accType === "bank" || accType === "card") bankExp += amt;
@@ -192,20 +199,29 @@ async function DashboardData({
   const recentTfs = (recentTfRes.data ?? []) as TransferWithAccounts[];
 
   const mergedActivity: ActivityItem[] = [
-    ...recentTxs.map((t) => ({
-      id: t.id,
-      kind: t.type,
-      title: t.categories?.name ?? "Uncategorized",
-      subtitle: t.note ?? "",
-      date: t.txn_date,
-      amount: Number(t.amount),
-    })),
+    ...recentTxs.map((t) => {
+      const catName = t.categories?.name ?? "Entry";
+      const isReconcile = catName === "Balance Adjustment";
+      return {
+        id: t.id,
+        kind: t.type,
+        title: isReconcile
+          ? "Balance adjustment"
+          : t.reason?.trim() || catName,
+        subtitle: isReconcile
+          ? t.note ?? ""
+          : (t.reason?.trim() ? catName : "") +
+            (t.note ? `${t.reason?.trim() ? " · " : ""}${t.note}` : ""),
+        date: t.txn_date,
+        amount: Number(t.amount),
+        isReconcile,
+      };
+    }),
     ...recentTfs.map((tf) => ({
       id: tf.id,
       kind: "transfer" as const,
-      title: `${tf.from_account?.name ?? "Account"} → ${
-        tf.to_account?.name ?? "Account"
-      }`,
+      title: `${tf.from_account?.name ?? "Account"} → ${tf.to_account?.name ?? "Account"
+        }`,
       subtitle: tf.note ?? "",
       date: tf.transfer_date,
       amount: Number(tf.amount),
@@ -213,9 +229,8 @@ async function DashboardData({
     ...recentCredits.map((c) => ({
       id: c.id,
       kind: "credit" as const,
-      title: `${getCreditKindLabel(c.kind, c.custom_kind)} → ${
-        c.people?.name ?? "Person"
-      }`,
+      title: `${getCreditKindLabel(c.kind, c.custom_kind)} → ${c.people?.name ?? "Person"
+        }`,
       subtitle: c.note ?? "",
       date: c.credit_date,
       amount: Number(c.amount),
@@ -256,6 +271,11 @@ async function DashboardData({
         bank: bankExp,
         cash: cashExp,
         wallet: walletExp,
+      }}
+      necessityTotals={{
+        need: needTotal,
+        want: wantTotal,
+        investment: investmentTotal,
       }}
       top5Owing={owingPeople.slice(0, 5)}
       recentActivity={mergedActivity}

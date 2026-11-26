@@ -2,16 +2,16 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Search, ArrowUpDown } from "lucide-react";
 import {
-  createTransactionAction,
-  deleteTransactionAction,
-  updateTransactionAction,
-} from "@/app/(app)/actions";
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  ArrowUpDown,
+  Paperclip,
+} from "lucide-react";
+import { deleteTransactionAction } from "@/app/(app)/actions";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,60 +21,63 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Money } from "@/components/ui/money";
 import { LogoMark } from "@/components/brand/LogoMark";
-import {
-  AccountSelector,
-  getDefaultAccountId,
-} from "@/components/accounts/account-selector";
-import {
-  PAYMENT_METHOD_LABELS,
-  formatDateDisplay,
-  getColomboTodayISO,
-} from "@/lib/format";
+import { TransactionForm } from "@/components/transactions/transaction-form";
+import { ReceiptLightbox } from "@/components/transactions/receipt-lightbox";
+import type { TransactionSuggestions } from "@/lib/data";
+import { PAYMENT_METHOD_LABELS, formatDateDisplay } from "@/lib/format";
 import type {
   AccountBalanceRow,
   CategoryRow,
-  CategoryType,
+  NecessityType,
   TransactionWithCategory,
   UserSettingsRow,
 } from "@/types/database";
-
-const txSchema = z.object({
-  type: z.enum(["income", "expense"]),
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
-  category_id: z.string().optional(),
-  txn_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid date required"),
-  payment_method: z.enum(["cash", "bank", "ez_cash", "mcash", "card", "other"]),
-  note: z.string().optional(),
-});
-
-type TxInput = z.input<typeof txSchema>;
 
 interface Props {
   transactions: TransactionWithCategory[];
   categories: CategoryRow[];
   accounts: AccountBalanceRow[];
   userSettings: UserSettingsRow | null;
+  suggestions: TransactionSuggestions;
   monthFilter: string;
 }
 
 const PAGE_SIZE = 15;
+
+function NecessityDot({ necessity }: { necessity: NecessityType | null }) {
+  if (!necessity) return null;
+  const color =
+    necessity === "need"
+      ? "bg-emerald-500"
+      : necessity === "want"
+      ? "bg-amber-500"
+      : "bg-blue-500";
+  return (
+    <span
+      title={necessity}
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${color}`}
+    />
+  );
+}
 
 export function TransactionsClient({
   transactions,
   categories,
   accounts,
   userSettings,
+  suggestions,
   monthFilter,
 }: Props) {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TransactionWithCategory | null>(null);
-  const [accountId, setAccountId] = useState<string>(() =>
-    getDefaultAccountId(accounts, userSettings, "expense")
-  );
+  const [lightboxPath, setLightboxPath] = useState<string | null>(null);
+
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [accountFilter, setAccountFilter] = useState<string>("all");
+  const [necessityFilter, setNecessityFilter] = useState<string>("all");
+  const [purposeFilter, setPurposeFilter] = useState<string>("all");
   const [methodFilter, setMethodFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"date" | "amount">("date");
@@ -82,75 +85,14 @@ export function TransactionsClient({
   const [page, setPage] = useState(1);
   const [isPending, startTransition] = useTransition();
 
-  const form = useForm<TxInput>({
-    resolver: zodResolver(txSchema),
-    defaultValues: {
-      type: "expense",
-      txn_date: getColomboTodayISO(),
-      payment_method: "cash",
-      category_id: "",
-      note: "",
-    },
-  });
-
-  const [selectedType, setSelectedType] = useState<CategoryType>("expense");
-  const formCategories = categories.filter((c) => c.type === selectedType);
-
   function openCreate() {
     setEditing(null);
-    setSelectedType("expense");
-    setAccountId(getDefaultAccountId(accounts, userSettings, "expense"));
-    form.reset({
-      type: "expense",
-      amount: undefined,
-      category_id: "",
-      txn_date: getColomboTodayISO(),
-      payment_method: "cash",
-      note: "",
-    });
     setModalOpen(true);
   }
 
   function openEdit(tx: TransactionWithCategory) {
     setEditing(tx);
-    setSelectedType(tx.type);
-    setAccountId(tx.account_id);
-    form.reset({
-      type: tx.type,
-      amount: Number(tx.amount),
-      category_id: tx.category_id ?? "",
-      txn_date: tx.txn_date,
-      payment_method: tx.payment_method,
-      note: tx.note ?? "",
-    });
     setModalOpen(true);
-  }
-
-  async function onSubmit(values: TxInput) {
-    const parsed = txSchema.parse(values);
-    const payload = {
-      type: parsed.type,
-      amount: parsed.amount,
-      category_id: parsed.category_id || null,
-      account_id: accountId,
-      txn_date: parsed.txn_date,
-      payment_method: parsed.payment_method,
-      note: parsed.note || null,
-    };
-
-    startTransition(async () => {
-      const res = editing
-        ? await updateTransactionAction(editing.id, payload)
-        : await createTransactionAction(payload);
-
-      if (res.error) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(editing ? "Transaction updated" : "Transaction saved");
-      setModalOpen(false);
-      router.refresh();
-    });
   }
 
   function handleDelete(id: string) {
@@ -175,12 +117,19 @@ export function TransactionsClient({
           return false;
         if (accountFilter !== "all" && t.account_id !== accountFilter)
           return false;
+        if (necessityFilter !== "all" && t.necessity !== necessityFilter)
+          return false;
+        if (purposeFilter !== "all" && t.purpose !== purposeFilter)
+          return false;
         if (methodFilter !== "all" && t.payment_method !== methodFilter)
           return false;
         if (q) {
+          const reasonMatch = (t.reason ?? "").toLowerCase().includes(q);
           const noteMatch = (t.note ?? "").toLowerCase().includes(q);
+          const purposeMatch = (t.purpose ?? "").toLowerCase().includes(q);
           const catMatch = (t.categories?.name ?? "").toLowerCase().includes(q);
-          if (!noteMatch && !catMatch) return false;
+          if (!reasonMatch && !noteMatch && !purposeMatch && !catMatch)
+            return false;
         }
         return true;
       })
@@ -196,6 +145,8 @@ export function TransactionsClient({
     typeFilter,
     categoryFilter,
     accountFilter,
+    necessityFilter,
+    purposeFilter,
     methodFilter,
     searchQuery,
     sortBy,
@@ -244,7 +195,7 @@ export function TransactionsClient({
 
       {/* Filters */}
       <Card>
-        <CardContent className="grid grid-cols-2 gap-2.5 p-3.5 md:grid-cols-6">
+        <CardContent className="grid grid-cols-2 gap-2.5 p-3.5 md:grid-cols-4 lg:grid-cols-8">
           <div className="space-y-1">
             <Label htmlFor="f-month" className="text-[10px]">
               Month
@@ -325,6 +276,48 @@ export function TransactionsClient({
           </div>
 
           <div className="space-y-1">
+            <Label htmlFor="f-nec" className="text-[10px]">
+              Necessity
+            </Label>
+            <Select
+              id="f-nec"
+              value={necessityFilter}
+              onChange={(e) => {
+                setNecessityFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 text-xs"
+            >
+              <option value="all">All</option>
+              <option value="need">Need</option>
+              <option value="want">Want</option>
+              <option value="investment">Investment</option>
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="f-purp" className="text-[10px]">
+              Purpose
+            </Label>
+            <Select
+              id="f-purp"
+              value={purposeFilter}
+              onChange={(e) => {
+                setPurposeFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 text-xs"
+            >
+              <option value="all">All</option>
+              {suggestions.purposes.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1">
             <Label htmlFor="f-method" className="text-[10px]">
               Method
             </Label>
@@ -348,7 +341,7 @@ export function TransactionsClient({
 
           <div className="space-y-1">
             <Label htmlFor="f-search" className="text-[10px]">
-              Search Note
+              Search
             </Label>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -359,7 +352,7 @@ export function TransactionsClient({
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search..."
+                placeholder="Reason, note..."
                 className="h-10 pl-8 text-xs"
               />
             </div>
@@ -414,57 +407,79 @@ export function TransactionsClient({
         <>
           {/* Mobile Cards */}
           <div className="space-y-2.5 md:hidden">
-            {paginated.map((tx) => (
-              <Card key={tx.id}>
-                <CardContent className="flex items-center justify-between gap-3 p-3.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold">
-                        {tx.categories?.name ?? "Uncategorized"}
-                      </span>
-                      {tx.accounts && (
+            {paginated.map((tx) => {
+              const catName = tx.categories?.name ?? "Uncategorized";
+              const title = tx.reason?.trim() || catName;
+              return (
+                <Card key={tx.id}>
+                  <CardContent className="flex items-center justify-between gap-3 p-3.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <NecessityDot necessity={tx.necessity} />
+                        <span className="truncate text-sm font-semibold">
+                          {title}
+                        </span>
+                        {tx.receipt_path && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxPath(tx.receipt_path)}
+                            aria-label="View receipt"
+                            className="text-primary hover:opacity-80"
+                          >
+                            <Paperclip className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <Badge variant="outline" className="text-[10px]">
-                          {tx.accounts.name}
+                          {catName}
                         </Badge>
-                      )}
+                        {tx.accounts && (
+                          <Badge variant="outline" className="text-[10px]">
+                            {tx.accounts.name}
+                          </Badge>
+                        )}
+                        {tx.purpose && (
+                          <Badge variant="outline" className="text-[10px]">
+                            {tx.purpose}
+                          </Badge>
+                        )}
+                        <span>{formatDateDisplay(tx.txn_date)}</span>
+                      </div>
                     </div>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">
-                      {formatDateDisplay(tx.txn_date)}
-                      {tx.note ? ` · ${tx.note}` : ""}
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-1">
-                    <span
-                      className={`text-sm font-bold ${
-                        tx.type === "income"
-                          ? "text-emerald-500"
-                          : "text-rose-500"
-                      }`}
-                    >
-                      <Money amount={tx.amount} sign={tx.type} />
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(tx)}
-                      aria-label="Edit transaction"
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => handleDelete(tx.id)}
-                      aria-label="Delete transaction"
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-rose-500/10 hover:text-rose-500"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={`text-sm font-bold ${
+                          tx.type === "income"
+                            ? "text-emerald-500"
+                            : "text-rose-500"
+                        }`}
+                      >
+                        <Money amount={tx.amount} sign={tx.type} />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(tx)}
+                        aria-label="Edit transaction"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => handleDelete(tx.id)}
+                        aria-label="Delete transaction"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-rose-500/10 hover:text-rose-500"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -482,10 +497,9 @@ export function TransactionsClient({
                         Date <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
+                    <th className="px-4 py-3 text-left">Reason &amp; Category</th>
                     <th className="px-4 py-3 text-left">Account</th>
-                    <th className="px-4 py-3 text-left">Category</th>
-                    <th className="px-4 py-3 text-left">Note</th>
-                    <th className="px-4 py-3 text-left">Method</th>
+                    <th className="px-4 py-3 text-left">Purpose</th>
                     <th className="px-4 py-3 text-right">
                       <button
                         type="button"
@@ -499,67 +513,81 @@ export function TransactionsClient({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {paginated.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-accent/40">
-                      <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
-                        {formatDateDisplay(tx.txn_date)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline">
-                          {tx.accounts?.name ?? "Cash"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 font-medium">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full"
-                            style={{
-                              backgroundColor: tx.categories?.color ?? "#64748B",
-                            }}
-                          />
-                          <span>{tx.categories?.name ?? "Uncategorized"}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground max-w-xs truncate">
-                        {tx.note || "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline">
-                          {PAYMENT_METHOD_LABELS[tx.payment_method]}
-                        </Badge>
-                      </td>
-                      <td
-                        className={`px-4 py-3 text-right font-bold whitespace-nowrap ${
-                          tx.type === "income"
-                            ? "text-emerald-500"
-                            : "text-rose-500"
-                        }`}
-                      >
-                        <Money amount={tx.amount} sign={tx.type} />
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(tx)}
-                            aria-label="Edit"
-                            className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() => handleDelete(tx.id)}
-                            aria-label="Delete"
-                            className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-500"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {paginated.map((tx) => {
+                    const catName = tx.categories?.name ?? "Uncategorized";
+                    const title = tx.reason?.trim() || catName;
+                    return (
+                      <tr key={tx.id} className="hover:bg-accent/40">
+                        <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
+                          {formatDateDisplay(tx.txn_date)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <NecessityDot necessity={tx.necessity} />
+                            <span className="font-semibold">{title}</span>
+                            {tx.receipt_path && (
+                              <button
+                                type="button"
+                                onClick={() => setLightboxPath(tx.receipt_path)}
+                                aria-label="View receipt"
+                                className="text-primary hover:opacity-80"
+                              >
+                                <Paperclip className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <Badge variant="outline" className="text-[10px]">
+                              {catName}
+                            </Badge>
+                            {tx.note && (
+                              <span className="text-xs text-muted-foreground truncate max-w-[200px]">
+                                {tx.note}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant="outline">
+                            {tx.accounts?.name ?? "Cash"}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          {tx.purpose || "—"}
+                        </td>
+                        <td
+                          className={`px-4 py-3 text-right font-bold whitespace-nowrap ${
+                            tx.type === "income"
+                              ? "text-emerald-500"
+                              : "text-rose-500"
+                          }`}
+                        >
+                          <Money amount={tx.amount} sign={tx.type} />
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(tx)}
+                              aria-label="Edit"
+                              className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => handleDelete(tx.id)}
+                              aria-label="Delete"
+                              className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-500"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -600,115 +628,21 @@ export function TransactionsClient({
         onOpenChange={setModalOpen}
         title={editing ? "Edit Transaction" : "Add Transaction"}
       >
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedType("expense");
-                form.setValue("type", "expense");
-                if (!editing) {
-                  setAccountId(
-                    getDefaultAccountId(accounts, userSettings, "expense")
-                  );
-                }
-              }}
-              className={`h-10 rounded-xl text-sm font-semibold border transition-colors ${
-                selectedType === "expense"
-                  ? "bg-rose-500 text-white border-rose-500"
-                  : "bg-card text-foreground border-border"
-              }`}
-            >
-              Expense
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedType("income");
-                form.setValue("type", "income");
-                if (!editing) {
-                  setAccountId(
-                    getDefaultAccountId(accounts, userSettings, "income")
-                  );
-                }
-              }}
-              className={`h-10 rounded-xl text-sm font-semibold border transition-colors ${
-                selectedType === "income"
-                  ? "bg-emerald-500 text-slate-950 border-emerald-500"
-                  : "bg-card text-foreground border-border"
-              }`}
-            >
-              Income
-            </button>
-          </div>
-
-          <AccountSelector
-            accounts={accounts}
-            value={accountId}
-            onChange={setAccountId}
-          />
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="tx-amount">Amount (LKR)</Label>
-              <Input
-                id="tx-amount"
-                type="number"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="1250.00"
-                className="money-tabular"
-                {...form.register("amount")}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="tx-date">Date</Label>
-              <Input id="tx-date" type="date" {...form.register("txn_date")} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="tx-cat">Category</Label>
-              <Select id="tx-cat" {...form.register("category_id")}>
-                <option value="">Uncategorized</option>
-                {formCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="tx-method">Payment Method</Label>
-              <Select id="tx-method" {...form.register("payment_method")}>
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="tx-note">Note (optional)</Label>
-            <Input
-              id="tx-note"
-              placeholder="Details..."
-              {...form.register("note")}
-            />
-          </div>
-
-          <Button type="submit" className="w-full" disabled={isPending}>
-            {isPending
-              ? "Saving..."
-              : editing
-              ? "Update Transaction"
-              : "Save Transaction"}
-          </Button>
-        </form>
+        <TransactionForm
+          key={editing?.id ?? "new"}
+          categories={categories}
+          accounts={accounts}
+          userSettings={userSettings}
+          suggestions={suggestions}
+          editing={editing}
+          onSuccess={() => setModalOpen(false)}
+        />
       </ResponsiveModal>
+
+      <ReceiptLightbox
+        receiptPath={lightboxPath}
+        onClose={() => setLightboxPath(null)}
+      />
     </div>
   );
 }

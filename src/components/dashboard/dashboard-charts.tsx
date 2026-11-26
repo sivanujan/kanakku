@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import {
-  AreaChart,
-  Area,
   BarChart,
   Bar,
   XAxis,
@@ -81,28 +79,20 @@ export function DashboardCharts({
           {dailySeries.length === 0 ? (
             <EmptyChart message="No cash flow recorded this month yet." />
           ) : (
-            <div className="h-56 w-full">
+            <div className="h-56 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
+                <BarChart
                   data={dailySeries}
-                  margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+                  margin={{ top: 16, right: 8, left: -12, bottom: 0 }}
                 >
-                  <defs>
-                    <linearGradient id="incGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F43F5E" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#F43F5E" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="var(--border)"
-                    strokeOpacity={0.5}
-                  />
+                  {dailySeries.length >= 3 && (
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="var(--border)"
+                      strokeOpacity={0.5}
+                    />
+                  )}
                   <XAxis
                     dataKey="day"
                     tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
@@ -126,23 +116,19 @@ export function DashboardCharts({
                     }}
                     formatter={(val) => formatLKR(Number(val ?? 0))}
                   />
-                  <Area
-                    type="monotone"
+                  <Bar
                     dataKey="income"
                     name="Income"
-                    stroke="#10B981"
-                    strokeWidth={2}
-                    fill="url(#incGrad)"
+                    fill="#10B981"
+                    radius={[4, 4, 0, 0]}
                   />
-                  <Area
-                    type="monotone"
+                  <Bar
                     dataKey="expense"
                     name="Expense"
-                    stroke="#F43F5E"
-                    strokeWidth={2}
-                    fill="url(#expGrad)"
+                    fill="#F43F5E"
+                    radius={[4, 4, 0, 0]}
                   />
-                </AreaChart>
+                </BarChart>
               </ResponsiveContainer>
             </div>
           )}
