@@ -133,3 +133,31 @@ export async function getOrSeedUserSettings(
 
   return (inserted as UserSettingsRow | null) ?? null;
 }
+
+export async function getCustomKindSuggestions(): Promise<string[]> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return [];
+
+  const { data } = await supabase
+    .from("credits")
+    .select("custom_kind")
+    .not("custom_kind", "is", null);
+
+  if (!data || data.length === 0) return [];
+
+  const counts = new Map<string, number>();
+  for (const row of data) {
+    const val = (row.custom_kind as string | null)?.trim();
+    if (!val) continue;
+    counts.set(val, (counts.get(val) ?? 0) + 1);
+  }
+
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([val]) => val);
+}

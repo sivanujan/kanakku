@@ -6,6 +6,7 @@ import {
   formatDateDisplay,
   getColomboMonthKey,
   getColomboTodayISO,
+  getCreditKindLabel,
   getGreeting,
   getMonthBounds,
   shiftMonthKey,
@@ -212,7 +213,9 @@ async function DashboardData({
     ...recentCredits.map((c) => ({
       id: c.id,
       kind: "credit" as const,
-      title: `Reload → ${c.people?.name ?? "Person"}`,
+      title: `${getCreditKindLabel(c.kind, c.custom_kind)} → ${
+        c.people?.name ?? "Person"
+      }`,
       subtitle: c.note ?? "",
       date: c.credit_date,
       amount: Number(c.amount),

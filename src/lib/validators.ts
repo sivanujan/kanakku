@@ -73,24 +73,51 @@ export const personSchema = z.object({
   note: z.string().trim().max(300).optional().nullable(),
 });
 
-export const creditSchema = z.object({
-  person_id: z.string().uuid("Select a person"),
-  account_id: z.string().uuid("Select an account"),
-  amount: z.coerce
-    .number()
-    .positive("Amount must be greater than 0")
-    .max(999999999.99, "Amount is too large"),
-  credit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid date is required"),
-  kind: z.enum(["reload", "cash_loan", "other"]),
-  network: z.enum(["dialog", "mobitel", "airtel", "hutch", "other"]),
-  due_date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .nullable()
-    .or(z.literal("")),
-  note: z.string().trim().max(300).optional().nullable(),
-});
+export const creditSchema = z
+  .object({
+    person_id: z.string().uuid("Select a person"),
+    account_id: z.string().uuid("Select an account"),
+    amount: z.coerce
+      .number()
+      .positive("Amount must be greater than 0")
+      .max(999999999.99, "Amount is too large"),
+    credit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid date is required"),
+    kind: z.enum(["reload", "data_package", "cash_loan", "bill_payment", "other"]),
+    custom_kind: z.string().trim().max(40, "Max 40 characters").optional().nullable(),
+    network: z
+      .enum(["dialog", "mobitel", "airtel", "hutch", "other"])
+      .optional()
+      .nullable(),
+    custom_network: z.string().trim().max(40, "Max 40 characters").optional().nullable(),
+    due_date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .nullable()
+      .or(z.literal("")),
+    note: z.string().trim().max(300).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.kind === "other" && (!data.custom_kind || data.custom_kind.trim().length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Please specify the type",
+        path: ["custom_kind"],
+      });
+    }
+    const needsNetwork = data.kind === "reload" || data.kind === "data_package";
+    if (
+      needsNetwork &&
+      data.network === "other" &&
+      (!data.custom_network || data.custom_network.trim().length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Please specify the network",
+        path: ["custom_network"],
+      });
+    }
+  });
 
 export const repaymentSchema = z.object({
   person_id: z.string().uuid("Select a person"),

@@ -15,7 +15,12 @@ export type NetworkType =
   | "hutch"
   | "other";
 
-export type CreditKind = "reload" | "cash_loan" | "other";
+export type CreditKind =
+  | "reload"
+  | "data_package"
+  | "cash_loan"
+  | "bill_payment"
+  | "other";
 
 export type AccountType =
   | "cash"
@@ -135,7 +140,9 @@ export interface CreditRow {
   amount: number;
   credit_date: string;
   kind: CreditKind;
-  network: NetworkType;
+  custom_kind: string | null;
+  network: NetworkType | null;
+  custom_network: string | null;
   note: string | null;
   due_date: string | null;
   created_at: string;

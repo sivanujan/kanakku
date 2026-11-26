@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 import { X } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -32,8 +33,8 @@ export function ResponsiveModal({
   }, [isDesktop, open, onOpenChange]);
 
   if (isDesktop) {
-    if (!open) return null;
-    return (
+    if (!open || typeof document === "undefined") return null;
+    return createPortal(
       <div
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
         onClick={() => onOpenChange(false)}
@@ -42,7 +43,7 @@ export function ResponsiveModal({
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto"
+          className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
@@ -65,7 +66,8 @@ export function ResponsiveModal({
           </div>
           <div className="pt-4">{children}</div>
         </div>
-      </div>
+      </div>,
+      document.body
     );
   }
 

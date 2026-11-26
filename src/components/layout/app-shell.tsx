@@ -61,6 +61,7 @@ function AppShellInner({
   accounts,
   userSettings,
   people,
+  customKindSuggestions,
   children,
 }: {
   userEmail: string;
@@ -68,6 +69,7 @@ function AppShellInner({
   accounts: AccountBalanceRow[];
   userSettings: UserSettingsRow | null;
   people: Pick<PersonRow, "id" | "name" | "network">[];
+  customKindSuggestions: string[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -401,6 +403,7 @@ function AppShellInner({
         accounts={accounts}
         userSettings={userSettings}
         people={people}
+        customKindSuggestions={customKindSuggestions}
       />
 
       <CommandPalette
@@ -420,6 +423,7 @@ export function AppShell(props: {
   accounts: AccountBalanceRow[];
   userSettings: UserSettingsRow | null;
   people: Pick<PersonRow, "id" | "name" | "network">[];
+  customKindSuggestions: string[];
   children: React.ReactNode;
 }) {
   return (

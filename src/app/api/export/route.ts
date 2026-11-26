@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
   } else if (type === "credits") {
     const { data, error } = await supabase
       .from("credits")
-      .select("id, credit_date, amount, kind, network, due_date, note, created_at, people(name, phone)")
+      .select("id, credit_date, amount, kind, custom_kind, network, custom_network, due_date, note, created_at, people(name, phone)")
       .order("credit_date", { ascending: false });
 
     if (error) {
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
     }
 
     csv = toCsv(
-      ["ID", "Date", "Person", "Phone", "Kind", "Network", "Amount (LKR)", "Due Date", "Note", "Created At"],
+      ["ID", "Date", "Person", "Phone", "Kind", "Custom Kind", "Network", "Custom Network", "Amount (LKR)", "Due Date", "Note", "Created At"],
       (data ?? []).map((row) => {
         const person = Array.isArray(row.people)
           ? row.people[0]
@@ -85,7 +85,9 @@ export async function GET(request: NextRequest) {
           person?.name ?? "",
           person?.phone ?? "",
           row.kind,
-          row.network,
+          row.custom_kind ?? "",
+          row.network ?? "",
+          row.custom_network ?? "",
           row.amount,
           row.due_date ?? "",
           row.note ?? "",

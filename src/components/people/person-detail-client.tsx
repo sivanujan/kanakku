@@ -18,15 +18,14 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  createCreditAction,
   createRepaymentAction,
   deleteCreditAction,
   deleteRepaymentAction,
   toggleArchivePersonAction,
-  updateCreditAction,
   updatePersonAction,
   updateRepaymentAction,
 } from "@/app/(app)/actions";
+import { CreditFormModal } from "@/components/people/credit-form-modal";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,12 +35,10 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Money } from "@/components/ui/money";
 import {
-  AccountSelector,
   RepaymentAccountToggle,
   getDefaultAccountId,
 } from "@/components/accounts/account-selector";
 import {
-  CREDIT_KIND_LABELS,
   NETWORK_LABELS,
   PAYMENT_METHOD_LABELS,
   buildWhatsAppUrl,
@@ -49,6 +46,8 @@ import {
   formatDateDisplay,
   formatLKR,
   getColomboTodayISO,
+  getCreditKindLabel,
+  getCreditNetworkLabel,
   getInitials,
 } from "@/lib/format";
 import type {
@@ -58,15 +57,6 @@ import type {
   RepaymentRow,
   UserSettingsRow,
 } from "@/types/database";
-
-const creditFormSchema = z.object({
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
-  credit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  kind: z.enum(["reload", "cash_loan", "other"]),
-  network: z.enum(["dialog", "mobitel", "airtel", "hutch", "other"]),
-  due_date: z.string().optional(),
-  note: z.string().optional(),
-});
 
 const repayFormSchema = z.object({
   amount: z.coerce.number().positive("Amount must be greater than 0"),
@@ -82,7 +72,6 @@ const editPersonSchema = z.object({
   note: z.string().trim().optional(),
 });
 
-type CreditFormInput = z.input<typeof creditFormSchema>;
 type RepayFormInput = z.input<typeof repayFormSchema>;
 type EditPersonInput = z.input<typeof editPersonSchema>;
 
@@ -92,12 +81,14 @@ export function PersonDetailClient({
   repayments,
   accounts,
   userSettings,
+  customKindSuggestions,
 }: {
   person: PersonBalanceRow;
   credits: CreditRow[];
   repayments: RepaymentRow[];
   accounts: AccountBalanceRow[];
   userSettings: UserSettingsRow | null;
+  customKindSuggestions: string[];
 }) {
   const router = useRouter();
   const [modal, setModal] = useState<
@@ -105,9 +96,6 @@ export function PersonDetailClient({
   >("none");
   const [editingCredit, setEditingCredit] = useState<CreditRow | null>(null);
   const [editingRepay, setEditingRepay] = useState<RepaymentRow | null>(null);
-  const [reloadAccountId, setReloadAccountId] = useState<string>(() =>
-    getDefaultAccountId(accounts, userSettings, "reload")
-  );
   const [repayAccountId, setRepayAccountId] = useState<string>(() =>
     getDefaultAccountId(accounts, userSettings, "repayment")
   );
@@ -183,17 +171,6 @@ export function PersonDetailClient({
 
   const waUrl = buildWhatsAppUrl(person.phone, person.name, outstanding);
 
-  const creditForm = useForm<CreditFormInput>({
-    resolver: zodResolver(creditFormSchema),
-    defaultValues: {
-      credit_date: today,
-      kind: "reload",
-      network: person.network,
-      due_date: "",
-      note: "",
-    },
-  });
-
   const repayForm = useForm<RepayFormInput>({
     resolver: zodResolver(repayFormSchema),
     defaultValues: {
@@ -216,15 +193,6 @@ export function PersonDetailClient({
 
   function openEditCredit(c: CreditRow) {
     setEditingCredit(c);
-    setReloadAccountId(c.account_id);
-    creditForm.reset({
-      amount: Number(c.amount),
-      credit_date: c.credit_date,
-      kind: c.kind,
-      network: c.network,
-      due_date: c.due_date ?? "",
-      note: c.note ?? "",
-    });
     setModal("edit_credit");
   }
 
@@ -238,43 +206,6 @@ export function PersonDetailClient({
       note: r.note ?? "",
     });
     setModal("edit_repay");
-  }
-
-  function onCreditSubmit(values: CreditFormInput) {
-    const parsed = creditFormSchema.parse(values);
-    startTransition(async () => {
-      const payload = {
-        person_id: person.person_id,
-        account_id: reloadAccountId,
-        amount: parsed.amount,
-        credit_date: parsed.credit_date,
-        kind: parsed.kind,
-        network: parsed.network,
-        due_date: parsed.due_date || null,
-        note: parsed.note || null,
-      };
-      const res =
-        modal === "edit_credit" && editingCredit
-          ? await updateCreditAction(editingCredit.id, payload)
-          : await createCreditAction(payload);
-      if (res.error) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(
-        modal === "edit_credit" ? "Credit updated" : "Credit / reload recorded"
-      );
-      setEditingCredit(null);
-      creditForm.reset({
-        credit_date: today,
-        kind: "reload",
-        network: person.network,
-        due_date: "",
-        note: "",
-      });
-      setModal("none");
-      router.refresh();
-    });
   }
 
   function onRepaySubmit(values: RepayFormInput) {
@@ -503,6 +434,10 @@ export function PersonDetailClient({
                     : st.status === "Partial"
                       ? "warning"
                       : "danger";
+                const netLabel = getCreditNetworkLabel(
+                  item.raw.network,
+                  item.raw.custom_network
+                );
                 return (
                   <div
                     key={`cr-${item.id}`}
@@ -511,12 +446,12 @@ export function PersonDetailClient({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold">
-                          {CREDIT_KIND_LABELS[item.raw.kind]}
+                          {getCreditKindLabel(item.raw.kind, item.raw.custom_kind)}
                         </span>
                         <Badge variant={badgeVariant}>{st.status}</Badge>
-                        <Badge variant="outline">
-                          {NETWORK_LABELS[item.raw.network]}
-                        </Badge>
+                        {netLabel && (
+                          <Badge variant="outline">{netLabel}</Badge>
+                        )}
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {formatDateDisplay(item.date)}
@@ -607,86 +542,26 @@ export function PersonDetailClient({
         </CardContent>
       </Card>
 
-      {/* Modals */}
-      <ResponsiveModal
+      {/* Smart Credit Form Modal (Create & Edit) */}
+      <CreditFormModal
+        key={editingCredit ? editingCredit.id : modal}
         open={modal === "credit" || modal === "edit_credit"}
-        onOpenChange={(o) => !o && setModal("none")}
-        title={
-          modal === "edit_credit"
-            ? `Edit Credit — ${person.name}`
-            : `Give Reload / Loan — ${person.name}`
-        }
-      >
-        <form
-          onSubmit={creditForm.handleSubmit(onCreditSubmit)}
-          className="space-y-3.5"
-        >
-          <AccountSelector
-            accounts={accounts}
-            value={reloadAccountId}
-            onChange={setReloadAccountId}
-            label="Paid From Account"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="pd-cr-amt">Amount (LKR)</Label>
-              <Input
-                id="pd-cr-amt"
-                type="number"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="500.00"
-                className="money-mono"
-                {...creditForm.register("amount")}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pd-cr-date">Date</Label>
-              <Input
-                id="pd-cr-date"
-                type="date"
-                {...creditForm.register("credit_date")}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="pd-cr-kind">Type</Label>
-              <Select id="pd-cr-kind" {...creditForm.register("kind")}>
-                {Object.entries(CREDIT_KIND_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pd-cr-net">Network</Label>
-              <Select id="pd-cr-net" {...creditForm.register("network")}>
-                {Object.entries(NETWORK_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="pd-cr-note">Note (optional)</Label>
-            <Input
-              id="pd-cr-note"
-              placeholder="Data pack, cash loan..."
-              {...creditForm.register("note")}
-            />
-          </div>
-
-          <Button type="submit" className="w-full" disabled={isPending}>
-            {isPending ? "Saving..." : "Save Credit"}
-          </Button>
-        </form>
-      </ResponsiveModal>
+        onOpenChange={(o) => {
+          if (!o) {
+            setModal("none");
+            setEditingCredit(null);
+          }
+        }}
+        fixedPerson={{
+          id: person.person_id,
+          name: person.name,
+          network: person.network,
+        }}
+        accounts={accounts}
+        userSettings={userSettings}
+        customKindSuggestions={customKindSuggestions}
+        editingCredit={modal === "edit_credit" ? editingCredit : null}
+      />
 
       <ResponsiveModal
         open={modal === "repay" || modal === "edit_repay"}

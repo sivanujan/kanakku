@@ -26,9 +26,32 @@ export const NETWORK_LABELS: Record<NetworkType, string> = {
 
 export const CREDIT_KIND_LABELS: Record<CreditKind, string> = {
   reload: "Reload",
+  data_package: "Data Package",
   cash_loan: "Cash Loan",
+  bill_payment: "Bill Payment",
   other: "Other",
 };
+
+export function getCreditKindLabel(
+  kind: CreditKind,
+  customKind?: string | null
+): string {
+  if (kind === "other" && customKind?.trim()) {
+    return customKind.trim();
+  }
+  return CREDIT_KIND_LABELS[kind] ?? "Reload";
+}
+
+export function getCreditNetworkLabel(
+  network: NetworkType | null | undefined,
+  customNetwork?: string | null
+): string | null {
+  if (!network) return null;
+  if (network === "other" && customNetwork?.trim()) {
+    return customNetwork.trim();
+  }
+  return NETWORK_LABELS[network] ?? null;
+}
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   cash: "Cash",

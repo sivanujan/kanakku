@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
+  getCustomKindSuggestions,
   getOrSeedAccounts,
   getOrSeedCategories,
   getOrSeedUserSettings,
@@ -21,15 +22,17 @@ async function ShellWithData({ children }: { children: React.ReactNode }) {
     redirect("/login");
   }
 
-  const [categories, accounts, peopleRes] = await Promise.all([
-    getOrSeedCategories(),
-    getOrSeedAccounts(),
-    supabase
-      .from("people")
-      .select("id, name, network")
-      .eq("is_archived", false)
-      .order("name", { ascending: true }),
-  ]);
+  const [categories, accounts, peopleRes, customKindSuggestions] =
+    await Promise.all([
+      getOrSeedCategories(),
+      getOrSeedAccounts(),
+      supabase
+        .from("people")
+        .select("id, name, network")
+        .eq("is_archived", false)
+        .order("name", { ascending: true }),
+      getCustomKindSuggestions(),
+    ]);
 
   const userSettings = await getOrSeedUserSettings(accounts);
 
@@ -45,6 +48,7 @@ async function ShellWithData({ children }: { children: React.ReactNode }) {
       accounts={accounts}
       userSettings={userSettings}
       people={people}
+      customKindSuggestions={customKindSuggestions}
     >
       {children}
     </AppShell>

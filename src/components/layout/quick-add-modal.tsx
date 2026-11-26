@@ -92,6 +92,7 @@ export function QuickAddModal({
   accounts,
   userSettings,
   people,
+  customKindSuggestions = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -100,6 +101,7 @@ export function QuickAddModal({
   accounts: AccountBalanceRow[];
   userSettings: UserSettingsRow | null;
   people: Pick<PersonRow, "id" | "name" | "network">[];
+  customKindSuggestions?: string[];
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<QuickAddMode>(initialMode);
@@ -116,6 +118,15 @@ export function QuickAddModal({
   const [repayAccountId, setRepayAccountId] = useState<string>(() =>
     getDefaultAccountId(accounts, userSettings, "repayment")
   );
+  const [reloadKind, setReloadKind] = useState<
+    "reload" | "data_package" | "cash_loan" | "bill_payment" | "other"
+  >("reload");
+  const [reloadCustomKind, setReloadCustomKind] = useState("");
+  const [reloadNetwork, setReloadNetwork] = useState<
+    "dialog" | "mobitel" | "airtel" | "hutch" | "other"
+  >(people[0]?.network ?? "dialog");
+  const [reloadCustomNetwork, setReloadCustomNetwork] = useState("");
+  const [reloadAmountVal, setReloadAmountVal] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const today = getColomboTodayISO();
   const activeAccounts = accounts.filter((a) => !a.is_archived);
@@ -257,17 +268,38 @@ export function QuickAddModal({
   }
 
   async function onSubmitFastReload(values: FastReloadInput) {
+    const parsed = fastReloadSchema.safeParse({
+      ...values,
+      amount: reloadAmountVal || values.amount,
+    });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Enter reload amount");
+      return;
+    }
+    if (reloadKind === "other" && !reloadCustomKind.trim()) {
+      toast.error("Please specify the type");
+      return;
+    }
+    const needsNet = reloadKind === "reload" || reloadKind === "data_package";
+    if (needsNet && reloadNetwork === "other" && !reloadCustomNetwork.trim()) {
+      toast.error("Please specify the network");
+      return;
+    }
     setSubmitting(true);
-    const parsed = fastReloadSchema.parse(values);
-    const person = people.find((p) => p.id === parsed.person_id);
+    const person = people.find((p) => p.id === parsed.data.person_id);
     const res = await createCreditAction({
-      person_id: parsed.person_id,
+      person_id: parsed.data.person_id,
       account_id: reloadAccountId,
-      amount: parsed.amount,
+      amount: parsed.data.amount,
       credit_date: today,
-      kind: "reload",
-      network: person?.network ?? "other",
-      note: parsed.note || null,
+      kind: reloadKind,
+      custom_kind: reloadKind === "other" ? reloadCustomKind.trim() : null,
+      network: needsNet ? reloadNetwork : null,
+      custom_network:
+        needsNet && reloadNetwork === "other"
+          ? reloadCustomNetwork.trim()
+          : null,
+      note: parsed.data.note || null,
     });
     setSubmitting(false);
 
@@ -275,8 +307,11 @@ export function QuickAddModal({
       toast.error(res.error);
       return;
     }
-    toast.success(`Reload saved for ${person?.name ?? "person"}`);
+    toast.success(`Saved for ${person?.name ?? "person"}`);
     reloadForm.reset({ person_id: people[0]?.id ?? "", note: "" });
+    setReloadAmountVal("");
+    setReloadCustomKind("");
+    setReloadCustomNetwork("");
     onOpenChange(false);
     router.refresh();
   }
@@ -431,11 +466,19 @@ export function QuickAddModal({
           ) : (
             <form
               onSubmit={reloadForm.handleSubmit(onSubmitFastReload)}
-              className="space-y-4"
+              className="space-y-3.5"
             >
               <div className="space-y-1.5">
                 <Label htmlFor="qa-rl-person">Person</Label>
-                <Select id="qa-rl-person" {...reloadForm.register("person_id")}>
+                <Select
+                  id="qa-rl-person"
+                  {...reloadForm.register("person_id", {
+                    onChange: (e) => {
+                      const p = people.find((x) => x.id === e.target.value);
+                      if (p) setReloadNetwork(p.network);
+                    },
+                  })}
+                >
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({NETWORK_LABELS[p.network]})
@@ -445,24 +488,136 @@ export function QuickAddModal({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="qa-rl-amount">Reload Amount (LKR)</Label>
-                <Input
-                  id="qa-rl-amount"
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  autoFocus
-                  placeholder="500"
-                  className="money-tabular h-16 text-center text-3xl font-bold"
-                  {...reloadForm.register("amount")}
-                />
+                <Label htmlFor="qa-rl-amount">Amount</Label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-semibold text-muted-foreground">
+                    Rs.
+                  </span>
+                  <Input
+                    id="qa-rl-amount"
+                    type="number"
+                    step="0.01"
+                    inputMode="decimal"
+                    autoFocus
+                    value={reloadAmountVal}
+                    onChange={(e) => {
+                      setReloadAmountVal(e.target.value);
+                      reloadForm.setValue("amount", Number(e.target.value) || 0);
+                    }}
+                    placeholder="500"
+                    className="money-tabular h-14 pl-12 text-2xl font-bold"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[100, 200, 500, 1000].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => {
+                        setReloadAmountVal(String(v));
+                        reloadForm.setValue("amount", v);
+                      }}
+                      className="h-8 rounded-lg border border-border bg-secondary/50 px-2.5 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      Rs. {v}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              <div className="space-y-1.5">
+                <Label>Type</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["reload", "Reload"],
+                      ["data_package", "Data Package"],
+                      ["cash_loan", "Cash Loan"],
+                      ["bill_payment", "Bill Payment"],
+                      ["other", "Other"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setReloadKind(k)}
+                      className={`h-9 rounded-xl border px-2.5 text-xs font-semibold ${
+                        reloadKind === k
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-card text-muted-foreground"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {reloadKind === "other" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="qa-rl-ck">Specify type</Label>
+                  <Input
+                    id="qa-rl-ck"
+                    autoFocus
+                    maxLength={40}
+                    value={reloadCustomKind}
+                    onChange={(e) => setReloadCustomKind(e.target.value)}
+                    placeholder="e.g. Data pack, Bill payment, Cash loan"
+                  />
+                  {customKindSuggestions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {customKindSuggestions.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setReloadCustomKind(s)}
+                          className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 text-[11px]"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(reloadKind === "reload" || reloadKind === "data_package") && (
+                <div className="space-y-1.5">
+                  <Label>Network</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      ["dialog", "mobitel", "airtel", "hutch", "other"] as const
+                    ).map((net) => (
+                      <button
+                        key={net}
+                        type="button"
+                        onClick={() => setReloadNetwork(net)}
+                        className={`h-9 rounded-xl border px-2.5 text-xs font-semibold ${
+                          reloadNetwork === net
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-card text-muted-foreground"
+                        }`}
+                      >
+                        {NETWORK_LABELS[net]}
+                      </button>
+                    ))}
+                  </div>
+                  {reloadNetwork === "other" && (
+                    <Input
+                      maxLength={40}
+                      value={reloadCustomNetwork}
+                      onChange={(e) => setReloadCustomNetwork(e.target.value)}
+                      placeholder="Specify network..."
+                    />
+                  )}
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="qa-rl-note">Note (optional)</Label>
                 <Input
                   id="qa-rl-note"
-                  placeholder="Data pack..."
+                  placeholder="Optional note..."
                   {...reloadForm.register("note")}
                 />
               </div>
@@ -472,7 +627,7 @@ export function QuickAddModal({
               </p>
 
               <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-                {submitting ? "Saving..." : "Send & Save Reload"}
+                {submitting ? "Saving..." : "Save Entry"}
               </Button>
             </form>
           )

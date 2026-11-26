@@ -382,7 +382,9 @@ export async function createCreditAction(input: {
   amount: number;
   credit_date: string;
   kind: string;
-  network: string;
+  custom_kind?: string | null;
+  network?: string | null;
+  custom_network?: string | null;
   due_date?: string | null;
   note?: string | null;
 }): Promise<MutationResult> {
@@ -391,6 +393,18 @@ export async function createCreditAction(input: {
     return { error: parsed.error.issues[0]?.message ?? "Invalid credit details" };
   }
 
+  const needsNetwork =
+    parsed.data.kind === "reload" || parsed.data.kind === "data_package";
+  const network = needsNetwork ? parsed.data.network ?? "other" : null;
+  const customNetwork =
+    needsNetwork && network === "other"
+      ? parsed.data.custom_network?.trim() || null
+      : null;
+  const customKind =
+    parsed.data.kind === "other"
+      ? parsed.data.custom_kind?.trim() || null
+      : null;
+
   const supabase = await createClient();
   const { error } = await supabase.from("credits").insert({
     person_id: parsed.data.person_id,
@@ -398,7 +412,9 @@ export async function createCreditAction(input: {
     amount: parsed.data.amount,
     credit_date: parsed.data.credit_date,
     kind: parsed.data.kind,
-    network: parsed.data.network,
+    custom_kind: customKind,
+    network,
+    custom_network: customNetwork,
     due_date: parsed.data.due_date || null,
     note: parsed.data.note || null,
   });
@@ -470,7 +486,9 @@ export async function updateCreditAction(
     amount: number;
     credit_date: string;
     kind: string;
-    network: string;
+    custom_kind?: string | null;
+    network?: string | null;
+    custom_network?: string | null;
     due_date?: string | null;
     note?: string | null;
   }
@@ -479,6 +497,18 @@ export async function updateCreditAction(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid credit details" };
   }
+
+  const needsNetwork =
+    parsed.data.kind === "reload" || parsed.data.kind === "data_package";
+  const network = needsNetwork ? parsed.data.network ?? "other" : null;
+  const customNetwork =
+    needsNetwork && network === "other"
+      ? parsed.data.custom_network?.trim() || null
+      : null;
+  const customKind =
+    parsed.data.kind === "other"
+      ? parsed.data.custom_kind?.trim() || null
+      : null;
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -489,7 +519,9 @@ export async function updateCreditAction(
       amount: parsed.data.amount,
       credit_date: parsed.data.credit_date,
       kind: parsed.data.kind,
-      network: parsed.data.network,
+      custom_kind: customKind,
+      network,
+      custom_network: customNetwork,
       due_date: parsed.data.due_date || null,
       note: parsed.data.note || null,
     })

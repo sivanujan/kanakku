@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getOrSeedAccounts } from "@/lib/data";
+import { getCreditKindLabel } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AccountDetailClient,
@@ -81,10 +82,11 @@ async function AccountDetailData({
 
   for (const c of credits) {
     const amt = Number(c.amount) || 0;
+    const kindLabel = getCreditKindLabel(c.kind, c.custom_kind);
     raw.push({
       id: c.id,
       kind: "credit",
-      title: `Reload / Credit → ${c.people?.name ?? "Person"}`,
+      title: `${kindLabel} → ${c.people?.name ?? "Person"}`,
       subtitle: c.note ?? "",
       date: c.credit_date,
       delta: -amt,
